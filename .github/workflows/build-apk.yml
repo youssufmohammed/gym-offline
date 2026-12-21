@@ -67,13 +67,16 @@ jobs:
               print(f"Updated {filename}")
 
           marker = "// gym-offline-sdk-36-fix"
-          hook_kts = """
+          settings_kts = Path("android/settings.gradle.kts")
+          hook_settings = """
           // gym-offline-sdk-36-fix
-          subprojects {
-              afterEvaluate {
+          gradle.beforeProject {
+              plugins.withId("com.android.library") {
                   extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.apply {
                       compileSdk = 36
                   }
+              }
+              plugins.withId("com.android.application") {
                   extensions.findByType(com.android.build.api.dsl.ApplicationExtension::class.java)?.apply {
                       compileSdk = 36
                   }
@@ -81,18 +84,32 @@ jobs:
           }
           """
 
-          root_kts = Path("android/build.gradle.kts")
-          root_groovy = Path("android/build.gradle")
-
-          if root_kts.exists():
-              text = root_kts.read_text(encoding="utf-8")
+          if settings_kts.exists():
+              text = settings_kts.read_text(encoding="utf-8")
               if marker not in text:
-                  root_kts.write_text(text + "\n" + hook_kts, encoding="utf-8")
-              print("Android plugins configured for SDK 36 (kts)")
-          elif root_groovy.exists():
-              text = root_groovy.read_text(encoding="utf-8")
-              if marker not in text:
-                  groovy_hook = """
+                  settings_kts.write_text(text + "\n" + hook_settings, encoding="utf-8")
+              print("Configured SDK 36 in settings.gradle.kts")
+          else:
+              root_kts = Path("android/build.gradle.kts")
+              root_groovy = Path("android/build.gradle")
+              if root_kts.exists():
+                  text = root_kts.read_text(encoding="utf-8")
+                  hook_kts = """
+          // gym-offline-sdk-36-fix
+          gradle.projectsEvaluated {
+              subprojects {
+                  extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.apply {
+                      compileSdk = 36
+                  }
+              }
+          }
+          """
+                  if marker not in text:
+                      root_kts.write_text(text + "\n" + hook_kts, encoding="utf-8")
+                  print("Configured SDK 36 in build.gradle.kts")
+              elif root_groovy.exists():
+                  text = root_groovy.read_text(encoding="utf-8")
+                  hook_groovy = """
           // gym-offline-sdk-36-fix
           subprojects {
               afterEvaluate { project ->
@@ -104,10 +121,11 @@ jobs:
               }
           }
           """
-                  root_groovy.write_text(text + "\n" + groovy_hook, encoding="utf-8")
-              print("Android plugins configured for SDK 36 (groovy)")
-          else:
-              raise SystemExit("ERROR: android/build.gradle.kts or android/build.gradle not found")
+                  if marker not in text:
+                      root_groovy.write_text(text + "\n" + hook_groovy, encoding="utf-8")
+                  print("Configured SDK 36 in build.gradle")
+              else:
+                  raise SystemExit("ERROR: No Gradle build/settings file found")
           PY
 
       # 6. Install Dependencies
