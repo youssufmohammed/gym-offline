@@ -1,0 +1,5 @@
+[
+  {"id":1,"name":"فول مدمس","category":"بقوليات","serving_unit":"طبق","serving_weight_g":150,"calories":165,"protein_g":10,"carbs_g":28,"fat_g":1,"tbsp_weight_g":18,"tsp_weight_g":6},
+  {"id":2,"name":"صدر فرخة مشوي","category":"بروتين","serving_unit":"قطعة","serving_weight_g":150,"calories":248,"protein_g":46,"carbs_g":0,"fat_g":5,"tbsp_weight_g":null,"tsp_weight_g":null},
+  {"id":3,"name":"أرز أبيض مطبوخ","category":"نشويات","serving_unit":"كوب","serving_weight_g":160,"calories":208,"protein_g":4,"carbs_g":45,"fat_g":0.5,"tbsp_weight_g":15,"tsp_weight_g":5}
+]
