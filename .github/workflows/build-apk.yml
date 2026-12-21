@@ -23,7 +23,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
           cache: gradle
 
       # 3. Setup Flutter
@@ -48,88 +48,78 @@ jobs:
           from pathlib import Path
           import re
 
-          # Update application compileSdk
           for filename in [
               "android/app/build.gradle.kts",
-              "android/app/build.gradle"
+              "android/app/build.gradle",
           ]:
               path = Path(filename)
-
               if not path.exists():
                   continue
 
               text = path.read_text(encoding="utf-8")
-
               if filename.endswith(".kts"):
-                  text = re.sub(
-                      r'(?m)^(\s*compileSdk\s*=\s*).+$',
-                      r'\g<1>36',
-                      text
-                  )
+                  text = re.sub(r'(?m)^(\s*compileSdk\s*=\s*).+$', r'\g<1>36', text)
+                  text = re.sub(r'(?m)^(\s*targetSdk\s*=\s*).+$', r'\g<1>36', text)
               else:
-                  text = re.sub(
-                      r'(?m)^(\s*compileSdkVersion\s+).+$',
-                      r'\g<1>36',
-                      text
-                  )
+                  text = re.sub(r'(?m)^(\s*compileSdkVersion\s+).+$', r'\g<1>36', text)
+                  text = re.sub(r'(?m)^(\s*targetSdkVersion\s+).+$', r'\g<1>36', text)
 
               path.write_text(text, encoding="utf-8")
               print(f"Updated {filename}")
 
-          # Configure all Android subprojects without afterEvaluate
           marker = "// gym-offline-sdk-36-fix"
-
           hook = """
           // gym-offline-sdk-36-fix
-
           subprojects {
               plugins.withId("com.android.library") {
                   val androidExt = extensions.findByName("android")
-
                   if (androidExt != null) {
                       val setter = androidExt.javaClass.methods.firstOrNull {
-                          (it.name == "setCompileSdk" ||
-                           it.name == "setCompileSdkVersion") &&
-                          it.parameterCount == 1
+                          (it.name == "setCompileSdk" || it.name == "setCompileSdkVersion") &&
+                              it.parameterCount == 1
                       }
-
                       setter?.invoke(androidExt, 36)
                   }
               }
-
               plugins.withId("com.android.application") {
                   val androidExt = extensions.findByName("android")
-
                   if (androidExt != null) {
                       val setter = androidExt.javaClass.methods.firstOrNull {
-                          (it.name == "setCompileSdk" ||
-                           it.name == "setCompileSdkVersion") &&
-                          it.parameterCount == 1
+                          (it.name == "setCompileSdk" || it.name == "setCompileSdkVersion") &&
+                              it.parameterCount == 1
                       }
-
                       setter?.invoke(androidExt, 36)
                   }
               }
           }
           """
 
-          root = Path("android/build.gradle.kts")
+          root_kts = Path("android/build.gradle.kts")
+          root_groovy = Path("android/build.gradle")
 
-          if root.exists():
-              text = root.read_text(encoding="utf-8")
-
+          if root_kts.exists():
+              text = root_kts.read_text(encoding="utf-8")
               if marker not in text:
-                  root.write_text(
-                      text + "\n" + hook,
-                      encoding="utf-8"
-                  )
-
-              print("Android plugins configured for SDK 36")
-
+                  root_kts.write_text(text + "\n" + hook, encoding="utf-8")
+              print("Android plugins configured for SDK 36 (kts)")
+          elif root_groovy.exists():
+              text = root_groovy.read_text(encoding="utf-8")
+              if marker not in text:
+                  groovy_hook = """
+          // gym-offline-sdk-36-fix
+          subprojects {
+              plugins.withId("com.android.library") {
+                  android { compileSdkVersion 36 }
+              }
+              plugins.withId("com.android.application") {
+                  android { compileSdkVersion 36 }
+              }
+          }
+          """
+                  root_groovy.write_text(text + "\n" + groovy_hook, encoding="utf-8")
+              print("Android plugins configured for SDK 36 (groovy)")
           else:
-              raise SystemExit(
-                  "ERROR: android/build.gradle.kts not found"
-              )
+              raise SystemExit("ERROR: android/build.gradle.kts or android/build.gradle not found")
           PY
 
       # 6. Install Dependencies
@@ -148,12 +138,10 @@ jobs:
       - name: Verify APK
         run: |
           APK="build/app/outputs/flutter-apk/app-release.apk"
-
           if [ ! -f "$APK" ]; then
             echo "APK file not found!"
             exit 1
           fi
-
           echo "APK successfully generated!"
           ls -lh "$APK"
 
