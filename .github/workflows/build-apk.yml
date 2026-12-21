@@ -37,47 +37,42 @@ jobs:
           from pathlib import Path
           import re
 
-          for name in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
-              p = Path(name)
-              if p.exists():
-                  txt = p.read_text(encoding="utf-8")
-                  txt = re.sub(r'(compileSdk(?:\s*=|\s+))\S+', r'\g<1>36', txt)
-                  txt = re.sub(r'(targetSdk(?:\s*=|\s+))\S+', r'\g<1>36', txt)
-                  p.write_text(txt, encoding="utf-8")
-                  print(f"Updated {name}")
+          kts = Path("android/app/build.gradle.kts")
+          if kts.exists():
+              txt = kts.read_text(encoding="utf-8")
+              txt = re.sub(r'(?m)^(\s*compileSdk\s*=).*$', r'\1 36', txt)
+              txt = re.sub(r'(?m)^(\s*targetSdk\s*=).*$', r'\1 36', txt)
+              txt = re.sub(r'(?m)^(\s*compileSdk\s+).*$', r'\1= 36', txt)
+              txt = re.sub(r'(?m)^(\s*targetSdk\s+).*$', r'\1= 36', txt)
+              kts.write_text(txt, encoding="utf-8")
+              print("Updated android/app/build.gradle.kts")
+
+          groovy = Path("android/app/build.gradle")
+          if groovy.exists():
+              txt = groovy.read_text(encoding="utf-8")
+              txt = re.sub(r'(?m)^(\s*compileSdkVersion\s+).*$', r'\136', txt)
+              txt = re.sub(r'(?m)^(\s*targetSdkVersion\s+).*$', r'\136', txt)
+              groovy.write_text(txt, encoding="utf-8")
+              print("Updated android/app/build.gradle")
 
           root_kts = Path("android/build.gradle.kts")
           root_groovy = Path("android/build.gradle")
-          hook_kts = """
-          subprojects {
-              afterEvaluate {
-                  val ext = extensions.findByName("android")
-                  if (ext != null) {
-                      val method = ext.javaClass.methods.firstOrNull { it.name == "compileSdk" && it.parameterCount == 1 }
-                      method?.invoke(ext, 36)
-                  }
-              }
-          }
-          """
-          hook_groovy = """
-          subprojects {
-              afterEvaluate {
-                  if (project.hasProperty("android")) {
-                      android {
+          marker = "// gym-offline-compile-sdk-36"
+          hook_groovy = f"""
+          {marker}
+          subprojects {{
+              afterEvaluate {{ |p|
+                  if (p.hasProperty("android")) {{
+                      p.android {{
                           compileSdkVersion 36
-                      }
-                  }
-              }
-          }
+                      }}
+                  }}
+              }}
+          }}
           """
-          if root_kts.exists():
-              txt = root_kts.read_text(encoding="utf-8")
-              if "compileSdk" not in txt or "subprojects" not in txt:
-                  root_kts.write_text(txt + "\n" + hook_kts, encoding="utf-8")
-                  print("Appended compileSdk 36 hook to android/build.gradle.kts")
-          elif root_groovy.exists():
+          if root_groovy.exists():
               txt = root_groovy.read_text(encoding="utf-8")
-              if "compileSdkVersion 36" not in txt:
+              if marker not in txt:
                   root_groovy.write_text(txt + "\n" + hook_groovy, encoding="utf-8")
                   print("Appended compileSdk 36 hook to android/build.gradle")
           EOF
