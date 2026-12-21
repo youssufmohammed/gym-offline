@@ -39,7 +39,11 @@ jobs:
             flutter create --platforms=android .
           fi
 
-      # 5. Configure Android SDK
+      # 5. Install Dependencies
+      - name: Install dependencies
+        run: flutter pub get
+
+      # 6. Configure Android SDK (App + file_picker plugin)
       - name: Configure Android Compile SDK 36
         shell: bash
         run: |
@@ -47,6 +51,7 @@ jobs:
           from pathlib import Path
           import re
 
+          # 1) Update app build.gradle / build.gradle.kts
           for filename in [
               "android/app/build.gradle.kts",
               "android/app/build.gradle",
@@ -54,7 +59,6 @@ jobs:
               path = Path(filename)
               if not path.exists():
                   continue
-
               text = path.read_text(encoding="utf-8")
               if filename.endswith(".kts"):
                   text = re.sub(r'(?m)^(\s*compileSdk\s*=\s*).+$', r'\g<1>36', text)
@@ -62,75 +66,45 @@ jobs:
               else:
                   text = re.sub(r'(?m)^(\s*compileSdkVersion\s+).+$', r'\g<1>36', text)
                   text = re.sub(r'(?m)^(\s*targetSdkVersion\s+).+$', r'\g<1>36', text)
-
               path.write_text(text, encoding="utf-8")
               print(f"Updated {filename}")
 
-          marker = "// gym-offline-sdk-36-fix"
-          settings_kts = Path("android/settings.gradle.kts")
-          hook_settings = """
-          // gym-offline-sdk-36-fix
-          gradle.beforeProject {
-              plugins.withId("com.android.library") {
-                  extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.apply {
-                      compileSdk = 36
-                  }
-              }
-              plugins.withId("com.android.application") {
-                  extensions.findByType(com.android.build.api.dsl.ApplicationExtension::class.java)?.apply {
-                      compileSdk = 36
-                  }
-              }
-          }
-          """
+          # 2) Patch file_picker in PUB_CACHE if still on android-34
+          pub_cache = Path.home() / ".pub-cache" / "hosted"
+          patched = 0
+          for gradle_file in pub_cache.rglob("file_picker-*/android/build.gradle*"):
+              text = gradle_file.read_text(encoding="utf-8")
+              new_text = re.sub(r'(compileSdk(?:Version)?\s*=?\s*)(34|35)', r'\g<1>36', text)
+              if new_text != text:
+                  gradle_file.write_text(new_text, encoding="utf-8")
+                  patched += 1
+                  print(f"Patched {gradle_file}")
 
-          if settings_kts.exists():
-              text = settings_kts.read_text(encoding="utf-8")
-              if marker not in text:
-                  settings_kts.write_text(text + "\n" + hook_settings, encoding="utf-8")
-              print("Configured SDK 36 in settings.gradle.kts")
-          else:
-              root_kts = Path("android/build.gradle.kts")
-              root_groovy = Path("android/build.gradle")
-              if root_kts.exists():
-                  text = root_kts.read_text(encoding="utf-8")
-                  hook_kts = """
+          # 3) Fallback hook in settings.gradle.kts for any other library
+          settings_kts = Path("android/settings.gradle.kts")
+          marker = "// gym-offline-sdk-36-fix"
+          hook = """
           // gym-offline-sdk-36-fix
-          gradle.projectsEvaluated {
-              subprojects {
-                  extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.apply {
-                      compileSdk = 36
-                  }
-              }
-          }
-          """
-                  if marker not in text:
-                      root_kts.write_text(text + "\n" + hook_kts, encoding="utf-8")
-                  print("Configured SDK 36 in build.gradle.kts")
-              elif root_groovy.exists():
-                  text = root_groovy.read_text(encoding="utf-8")
-                  hook_groovy = """
-          // gym-offline-sdk-36-fix
-          subprojects {
-              afterEvaluate { project ->
-                  if (project.hasProperty("android")) {
-                      project.android {
-                          compileSdkVersion 36
+          gradle.projectsLoaded {
+              gradle.rootProject.allprojects {
+                  afterEvaluate {
+                      val ext = extensions.findByName("android")
+                      if (ext != null) {
+                          runCatching {
+                              val m = ext.javaClass.getMethod("compileSdk", Int::class.javaPrimitiveType)
+                              m.invoke(ext, 36)
+                          }
                       }
                   }
               }
           }
           """
-                  if marker not in text:
-                      root_groovy.write_text(text + "\n" + hook_groovy, encoding="utf-8")
-                  print("Configured SDK 36 in build.gradle")
-              else:
-                  raise SystemExit("ERROR: No Gradle build/settings file found")
+          if settings_kts.exists():
+              text = settings_kts.read_text(encoding="utf-8")
+              if marker not in text:
+                  settings_kts.write_text(text + "\n" + hook, encoding="utf-8")
+                  print("Added fallback hook to settings.gradle.kts")
           PY
-
-      # 6. Install Dependencies
-      - name: Install dependencies
-        run: flutter pub get
 
       # 7. Verify Flutter
       - name: Flutter Doctor
