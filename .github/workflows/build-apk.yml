@@ -30,6 +30,9 @@ jobs:
           if [ ! -d "android" ]; then
             flutter create --platforms=android .
           fi
+
+      - name: Enforce compileSdk 36 across app and plugins
+        run: |
           python3 - <<'EOF'
           from pathlib import Path
           import re
@@ -42,6 +45,41 @@ jobs:
                   txt = re.sub(r'(targetSdk(?:\s*=|\s+))\S+', r'\g<1>36', txt)
                   p.write_text(txt, encoding="utf-8")
                   print(f"Updated {name}")
+
+          root_kts = Path("android/build.gradle.kts")
+          root_groovy = Path("android/build.gradle")
+          hook_kts = """
+          subprojects {
+              afterEvaluate {
+                  val ext = extensions.findByName("android")
+                  if (ext != null) {
+                      val method = ext.javaClass.methods.firstOrNull { it.name == "compileSdk" && it.parameterCount == 1 }
+                      method?.invoke(ext, 36)
+                  }
+              }
+          }
+          """
+          hook_groovy = """
+          subprojects {
+              afterEvaluate {
+                  if (project.hasProperty("android")) {
+                      android {
+                          compileSdkVersion 36
+                      }
+                  }
+              }
+          }
+          """
+          if root_kts.exists():
+              txt = root_kts.read_text(encoding="utf-8")
+              if "compileSdk" not in txt or "subprojects" not in txt:
+                  root_kts.write_text(txt + "\n" + hook_kts, encoding="utf-8")
+                  print("Appended compileSdk 36 hook to android/build.gradle.kts")
+          elif root_groovy.exists():
+              txt = root_groovy.read_text(encoding="utf-8")
+              if "compileSdkVersion 36" not in txt:
+                  root_groovy.write_text(txt + "\n" + hook_groovy, encoding="utf-8")
+                  print("Appended compileSdk 36 hook to android/build.gradle")
           EOF
 
       - name: Install dependencies
