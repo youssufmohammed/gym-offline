@@ -42,8 +42,6 @@ jobs:
               txt = kts.read_text(encoding="utf-8")
               txt = re.sub(r'(?m)^(\s*compileSdk\s*=).*$', r'\1 36', txt)
               txt = re.sub(r'(?m)^(\s*targetSdk\s*=).*$', r'\1 36', txt)
-              txt = re.sub(r'(?m)^(\s*compileSdk\s+).*$', r'\1= 36', txt)
-              txt = re.sub(r'(?m)^(\s*targetSdk\s+).*$', r'\1= 36', txt)
               kts.write_text(txt, encoding="utf-8")
               print("Updated android/app/build.gradle.kts")
 
@@ -56,14 +54,34 @@ jobs:
               print("Updated android/app/build.gradle")
 
           root_kts = Path("android/build.gradle.kts")
-          root_groovy = Path("android/build.gradle")
           marker = "// gym-offline-compile-sdk-36"
+          hook_kts = f"""
+          {marker}
+          subprojects {{
+              afterEvaluate {{
+                  val androidExt = extensions.findByName("android")
+                  if (androidExt != null) {{
+                      runCatching {{
+                          val setCompileSdk = androidExt.javaClass.getMethod("setCompileSdk", Int::class.javaPrimitiveType)
+                          setCompileSdk.invoke(androidExt, 36)
+                      }}
+                  }}
+              }}
+          }}
+          """
+          if root_kts.exists():
+              txt = root_kts.read_text(encoding="utf-8")
+              if marker not in txt:
+                  root_kts.write_text(txt + "\n" + hook_kts, encoding="utf-8")
+                  print("Appended Kotlin DSL compileSdk 36 hook to android/build.gradle.kts")
+
+          root_groovy = Path("android/build.gradle")
           hook_groovy = f"""
           {marker}
           subprojects {{
-              afterEvaluate {{ |p|
-                  if (p.hasProperty("android")) {{
-                      p.android {{
+              afterEvaluate {{ project ->
+                  if (project.hasProperty("android")) {{
+                      project.android {{
                           compileSdkVersion 36
                       }}
                   }}
@@ -74,7 +92,7 @@ jobs:
               txt = root_groovy.read_text(encoding="utf-8")
               if marker not in txt:
                   root_groovy.write_text(txt + "\n" + hook_groovy, encoding="utf-8")
-                  print("Appended compileSdk 36 hook to android/build.gradle")
+                  print("Appended Groovy compileSdk 36 hook to android/build.gradle")
           EOF
 
       - name: Install dependencies
@@ -85,6 +103,9 @@ jobs:
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
+        with:
+          name: gym-offline-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
         with:
           name: gym-offline-apk
           path: build/app/outputs/flutter-apk/app-release.apk
