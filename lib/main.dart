@@ -421,7 +421,7 @@ class _ExercisesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('مكتبة التمارين (71)')),
-      body: FutureBuilder<List>>(
+     body: FutureBuilder<List>>(
         future: db.query('exercises', orderBy: 'muscle ASC, name_ar ASC'),
         builder: (context, snap) {
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
