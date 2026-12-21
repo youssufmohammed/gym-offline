@@ -67,27 +67,15 @@ jobs:
               print(f"Updated {filename}")
 
           marker = "// gym-offline-sdk-36-fix"
-          hook = """
+          hook_kts = """
           // gym-offline-sdk-36-fix
           subprojects {
-              plugins.withId("com.android.library") {
-                  val androidExt = extensions.findByName("android")
-                  if (androidExt != null) {
-                      val setter = androidExt.javaClass.methods.firstOrNull {
-                          (it.name == "setCompileSdk" || it.name == "setCompileSdkVersion") &&
-                              it.parameterCount == 1
-                      }
-                      setter?.invoke(androidExt, 36)
+              afterEvaluate {
+                  extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.apply {
+                      compileSdk = 36
                   }
-              }
-              plugins.withId("com.android.application") {
-                  val androidExt = extensions.findByName("android")
-                  if (androidExt != null) {
-                      val setter = androidExt.javaClass.methods.firstOrNull {
-                          (it.name == "setCompileSdk" || it.name == "setCompileSdkVersion") &&
-                              it.parameterCount == 1
-                      }
-                      setter?.invoke(androidExt, 36)
+                  extensions.findByType(com.android.build.api.dsl.ApplicationExtension::class.java)?.apply {
+                      compileSdk = 36
                   }
               }
           }
@@ -99,7 +87,7 @@ jobs:
           if root_kts.exists():
               text = root_kts.read_text(encoding="utf-8")
               if marker not in text:
-                  root_kts.write_text(text + "\n" + hook, encoding="utf-8")
+                  root_kts.write_text(text + "\n" + hook_kts, encoding="utf-8")
               print("Android plugins configured for SDK 36 (kts)")
           elif root_groovy.exists():
               text = root_groovy.read_text(encoding="utf-8")
@@ -107,11 +95,12 @@ jobs:
                   groovy_hook = """
           // gym-offline-sdk-36-fix
           subprojects {
-              plugins.withId("com.android.library") {
-                  android { compileSdkVersion 36 }
-              }
-              plugins.withId("com.android.application") {
-                  android { compileSdkVersion 36 }
+              afterEvaluate { project ->
+                  if (project.hasProperty("android")) {
+                      project.android {
+                          compileSdkVersion 36
+                      }
+                  }
               }
           }
           """
