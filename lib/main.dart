@@ -533,7 +533,7 @@ class _NutritionScreen extends StatefulWidget {
 
 class _NutritionScreenState extends State<_NutritionScreen> {
   final _q = TextEditingController();
-  List> _foods = [];
+  List<Map<String, Object?>> _foods = [];
 
   @override
   void initState() {
