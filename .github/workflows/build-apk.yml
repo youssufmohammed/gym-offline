@@ -24,7 +24,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
 
       # 3. Setup Flutter
       - name: Setup Flutter
